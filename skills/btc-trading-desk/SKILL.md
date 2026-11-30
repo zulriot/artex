@@ -205,7 +205,7 @@ Bacaan belum teruji (#7, #8, #10) boleh turunkan keyakinan tetapi tidak gugurkan
 Run pertama sesi: tulis kod ini ke `btc_calc.py` dalam direktori kerja, kemudian `from btc_calc import *`.
 
 ```python
-import json, math, time, datetime as dt
+import math, time, datetime as dt
 MYT = dt.timezone(dt.timedelta(hours=8))
 def myt(ts): return dt.datetime.fromtimestamp(ts, MYT).strftime('%d/%m %H:%M')
 def staleness(ts, now=None, max_min=5):
@@ -219,7 +219,7 @@ def atr(bars, n=14):
     tr = [bars[0][2] - bars[0][3]]
     for p, b in zip(bars, bars[1:]):
         tr.append(max(b[2] - b[3], abs(b[2] - p[4]), abs(b[3] - p[4])))
-    a = sum(tr[:n]) / n
+    m = min(n, len(tr)); a = sum(tr[:m]) / m  # fixed 30 Nov 2026 (artex): < n bars was divided by n
     for t in tr[n:]: a = (a * (n - 1) + t) / n
     return round(a, 2)
 def swings(bars, k=3):
@@ -284,7 +284,8 @@ def intermarket(m):
 def rr(side, entry, sl, tp, fee_pct=0.10):
     risk = abs(entry - sl); rew = abs(tp - entry); cost = entry * fee_pct / 100
     ok = (sl < entry < tp) if side == "BUY" else (tp < entry < sl)
-    return {"sah": ok, "R": round((rew - cost) / (risk + cost), 2), "tp_vs_kos": round(rew / cost, 1)}
+    if risk + cost == 0: return {"sah": False, "R": None, "tp_vs_kos": None, "ralat": "SL sama dengan entry"}
+    return {"sah": ok, "R": round((rew - cost) / (risk + cost), 2), "tp_vs_kos": round(rew / cost, 1) if cost else None}  # fixed 30 Nov 2026 (artex): fee 0 crashed
 def funding_read(f_pct):
     """f_pct = funding per 8h in %. Binance baseline 0.01%."""
     if f_pct >= 0.05: return "long sesak (condong SELL)"
@@ -296,7 +297,8 @@ def funding_8h(f_pct, venue="binance"):
 def regime(d_bars, fng=None):
     """Daily regime: close vs SMA50/SMA200 + Fear&Greed. Sets which side gets normal confidence."""
     c = [b[4] for b in d_bars]
-    s50 = sum(c[-50:]) / min(50, len(c)); s200 = sum(c[-200:]) / min(200, len(c))
+    if len(c) < 200: return {"ralat": f"hanya {len(c)} bar D (perlu 200); guna priceAvg50/200 dari FMP"}  # fixed 30 Nov 2026 (artex)
+    s50 = sum(c[-50:]) / 50; s200 = sum(c[-200:]) / 200
     if c[-1] > s200 and c[-1] > s50: r = "BULL"
     elif c[-1] < s200 and c[-1] < s50: r = "BEAR"
     else: r = "TRANSISI"
